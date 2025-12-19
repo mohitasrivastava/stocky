@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Stocky Rewards</title>
+</head>
+<body>
+  <h2>Reward User</h2>
+
+  <input id="user" placeholder="User ID"><br><br>
+  <input id="stock" placeholder="Stock Symbol"><br><br>
+  <input id="qty" placeholder="Quantity"><br><br>
+
+  <button onclick="reward()">Reward</button>
+
+  <h3>Result</h3>
+  <pre id="output"></pre>
+
+<script>
+async function reward() {
+  const body = {
+    user_id: document.getElementById("user").value,
+    stock_symbol: document.getElementById("stock").value,
+    quantity: parseFloat(document.getElementById("qty").value),
+    rewarded_at: new Date().toISOString(),
+    idempotency_key: crypto.randomUUID()
+  };
+
+  try {
+    const res = await fetch("/reward", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+
+    const data = await res.json();
+    document.getElementById("output").innerText =
+      JSON.stringify(data, null, 2);
+
+  } catch (err) {
+    document.getElementById("output").innerText = err.toString();
+  }
+}
+</script>
+</body>
+</html>
