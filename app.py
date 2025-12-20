@@ -40,25 +40,11 @@ def get_price(symbol: str) -> Decimal:
         Decimal("0.0001"), ROUND_HALF_UP
     )
 
-
-# --------------------
-# Root → Frontend
-# --------------------
 @app.get("/")
 def root():
     return RedirectResponse("/static/index.html")
 
 
-
-@app.get("/favicon.ico")
-def favicon():
-    return FileResponse("static/favicon.ico")
-
-
-
-# --------------------
-# POST /reward
-# --------------------
 @app.post("/reward")
 def reward(req: RewardReq):
     conn = get_conn()
@@ -135,7 +121,7 @@ def today_stocks(user_id: str):
 
 
 # --------------------
-# Portfolio Helper
+# Portfolio Helper =>to show holdings per stock symbol with current INR value.
 # --------------------
 def compute_portfolio(user_id: str):
     conn = get_conn()
@@ -167,16 +153,14 @@ def compute_portfolio(user_id: str):
     return result
 
 
-# --------------------
-# GET /portfolio/{userId}
-# --------------------
 @app.get("/portfolio/{user_id}")
 def portfolio(user_id: str):
     return compute_portfolio(user_id)
 
 
 # --------------------
-# GET /stats/{userId}
+# GET /stats/{userId} => Total shares rewarded today (grouped by stock symbol).  
+#   - Current INR value of the user’s portfolio. 
 # --------------------
 @app.get("/stats/{user_id}")
 def stats(user_id: str):
@@ -209,7 +193,8 @@ def stats(user_id: str):
 
 
 # --------------------
-# GET /historical-inr/{userId}
+# GET /historical-inr/{userId} =>  Return the INR value of the user’s 
+# stock rewards for all past days (up to yesterday)
 # --------------------
 @app.get("/historical-inr/{user_id}")
 def historical_inr(user_id: str):
