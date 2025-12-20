@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from datetime import datetime, date
 from decimal import Decimal, ROUND_HALF_UP
+from fastapi.responses import FileResponse
 import random
 import sqlite3
 
@@ -46,6 +47,13 @@ def get_price(symbol: str) -> Decimal:
 @app.get("/")
 def root():
     return RedirectResponse("/static/index.html")
+
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse("static/favicon.ico")
+
 
 
 # --------------------

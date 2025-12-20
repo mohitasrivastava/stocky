@@ -5,7 +5,8 @@ python -m venv venv
 pip install -r requirements.txt
 
  “This system treats stock rewards as financial events, uses a ledger for correctness, derives portfolios from history, and handles real-world market edge cases.”
-
+ 
+http://127.0.0.1:8000/static/index.html
 http://127.0.0.1:8000/reward => Post
 
 {
