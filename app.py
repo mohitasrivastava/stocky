@@ -188,3 +188,48 @@ def stats(user_id: str):
         "today_rewards": today_rewards,
         "portfolio_value_inr": total_value
     }
+
+
+
+    # --------------------
+# GET /historical-inr/{userId}
+# --------------------
+@app.get("/historical-inr/{user_id}")
+def historical_inr(user_id: str):
+    today = date.today().isoformat()
+    conn = get_conn()
+    cur = conn.cursor()
+
+    cur.execute("""
+    SELECT
+        date(rewarded_at) as day,
+        stock_symbol,
+        SUM(quantity) as qty
+    FROM reward_events
+    WHERE user_id = ?
+      AND date(rewarded_at) < ?
+    GROUP BY day, stock_symbol
+    ORDER BY day
+    """, (user_id, today))
+
+    rows = cur.fetchall()
+    conn.close()
+
+    daily_values = {}
+
+    for row in rows:
+        day = row["day"]
+        price = get_price(row["stock_symbol"])
+        value = (Decimal(row["qty"]) * price).quantize(Decimal("0.01"))
+
+        if day not in daily_values:
+            daily_values[day] = Decimal("0.00")
+
+        daily_values[day] += value
+
+    # Convert Decimal → float for API response
+    return {
+        day: float(amount)
+        for day, amount in daily_values.items()
+    }
+
