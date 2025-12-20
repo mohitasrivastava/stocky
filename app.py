@@ -1,22 +1,24 @@
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from datetime import datetime, date
 from decimal import Decimal, ROUND_HALF_UP
 import random
 import sqlite3
+
 from db import get_conn, init_db
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
-
-
 
 # --------------------
 # App Init
 # --------------------
-app = FastAPI()
+app = FastAPI(title="Stocky")
+
 init_db()
+
+# Serve static frontend
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
 
 # --------------------
 # Models
@@ -28,6 +30,7 @@ class RewardReq(BaseModel):
     rewarded_at: datetime
     idempotency_key: str
 
+
 # --------------------
 # Mock Price Service
 # --------------------
@@ -35,17 +38,15 @@ def get_price(symbol: str) -> Decimal:
     return Decimal(random.uniform(500, 3500)).quantize(
         Decimal("0.0001"), ROUND_HALF_UP
     )
+
+
+# --------------------
+# Root → Frontend
+# --------------------
 @app.get("/")
 def root():
     return RedirectResponse("/static/index.html")
 
-# --------------------
-# Serve Frontend
-# --------------------
-@app.get("/", response_class=HTMLResponse)
-def home():
-    with open("index.html", "r") as f:
-        return f.read()
 
 # --------------------
 # POST /reward
@@ -58,16 +59,15 @@ def reward(req: RewardReq):
     try:
         cur.execute("BEGIN")
 
-        # Idempotent insert
         cur.execute("""
-        INSERT INTO reward_events (
-            user_id, stock_symbol, quantity, rewarded_at, idempotency_key
-        )
-        VALUES (?, ?, ?, ?, ?)
+            INSERT INTO reward_events (
+                user_id, stock_symbol, quantity, rewarded_at, idempotency_key
+            )
+            VALUES (?, ?, ?, ?, ?)
         """, (
             req.user_id,
             req.stock_symbol,
-            str(req.quantity),
+            str(req.quantity),  # Decimal → str (important)
             req.rewarded_at.isoformat(),
             req.idempotency_key
         ))
@@ -78,18 +78,15 @@ def reward(req: RewardReq):
         stock_value = (price * req.quantity).quantize(Decimal("0.0001"))
         fees = (stock_value * Decimal("0.008")).quantize(Decimal("0.0001"))
 
-       
-
         ledger_rows = [
-    (event_id, "STOCK_INVENTORY", str(stock_value), "0", "STOCK"),
-    (event_id, "CASH", "0", str(stock_value), "INR"),
-    (event_id, "FEES", "0", str(fees), "INR")
-]
-
+            (event_id, "STOCK_INVENTORY", str(stock_value), "0", "STOCK"),
+            (event_id, "CASH", "0", str(stock_value), "INR"),
+            (event_id, "FEES", "0", str(fees), "INR")
+        ]
 
         cur.executemany("""
-        INSERT INTO ledger (event_id, account, debit, credit, currency)
-        VALUES (?, ?, ?, ?, ?)
+            INSERT INTO ledger (event_id, account, debit, credit, currency)
+            VALUES (?, ?, ?, ?, ?)
         """, ledger_rows)
 
         conn.commit()
@@ -106,6 +103,7 @@ def reward(req: RewardReq):
     finally:
         conn.close()
 
+
 # --------------------
 # GET /today-stocks/{userId}
 # --------------------
@@ -116,16 +114,17 @@ def today_stocks(user_id: str):
     cur = conn.cursor()
 
     cur.execute("""
-    SELECT stock_symbol, quantity, rewarded_at
-    FROM reward_events
-    WHERE user_id = ?
-      AND date(rewarded_at) = ?
+        SELECT stock_symbol, quantity, rewarded_at
+        FROM reward_events
+        WHERE user_id = ?
+          AND date(rewarded_at) = ?
     """, (user_id, today))
 
     rows = cur.fetchall()
     conn.close()
 
     return [dict(row) for row in rows]
+
 
 # --------------------
 # Portfolio Helper
@@ -135,10 +134,10 @@ def compute_portfolio(user_id: str):
     cur = conn.cursor()
 
     cur.execute("""
-    SELECT stock_symbol, SUM(quantity) as qty
-    FROM reward_events
-    WHERE user_id = ?
-    GROUP BY stock_symbol
+        SELECT stock_symbol, SUM(quantity) as qty
+        FROM reward_events
+        WHERE user_id = ?
+        GROUP BY stock_symbol
     """, (user_id,))
 
     rows = cur.fetchall()
@@ -147,15 +146,18 @@ def compute_portfolio(user_id: str):
     result = []
     for row in rows:
         price = get_price(row["stock_symbol"])
-        value = (Decimal(row["qty"]) * price).quantize(Decimal("0.01"))
+        qty = Decimal(row["qty"])
+        value = (qty * price).quantize(Decimal("0.01"))
+
         result.append({
             "stock_symbol": row["stock_symbol"],
-            "quantity": float(row["qty"]),
+            "quantity": float(qty),
             "price": float(price),
             "inr_value": float(value)
         })
 
     return result
+
 
 # --------------------
 # GET /portfolio/{userId}
@@ -163,6 +165,7 @@ def compute_portfolio(user_id: str):
 @app.get("/portfolio/{user_id}")
 def portfolio(user_id: str):
     return compute_portfolio(user_id)
+
 
 # --------------------
 # GET /stats/{userId}
@@ -174,11 +177,11 @@ def stats(user_id: str):
     cur = conn.cursor()
 
     cur.execute("""
-    SELECT stock_symbol, SUM(quantity) as qty
-    FROM reward_events
-    WHERE user_id = ?
-      AND date(rewarded_at) = ?
-    GROUP BY stock_symbol
+        SELECT stock_symbol, SUM(quantity) as qty
+        FROM reward_events
+        WHERE user_id = ?
+          AND date(rewarded_at) = ?
+        GROUP BY stock_symbol
     """, (user_id, today))
 
     today_rewards = {
@@ -197,8 +200,7 @@ def stats(user_id: str):
     }
 
 
-
-    # --------------------
+# --------------------
 # GET /historical-inr/{userId}
 # --------------------
 @app.get("/historical-inr/{user_id}")
@@ -208,15 +210,15 @@ def historical_inr(user_id: str):
     cur = conn.cursor()
 
     cur.execute("""
-    SELECT
-        date(rewarded_at) as day,
-        stock_symbol,
-        SUM(quantity) as qty
-    FROM reward_events
-    WHERE user_id = ?
-      AND date(rewarded_at) < ?
-    GROUP BY day, stock_symbol
-    ORDER BY day
+        SELECT
+            date(rewarded_at) as day,
+            stock_symbol,
+            SUM(quantity) as qty
+        FROM reward_events
+        WHERE user_id = ?
+          AND date(rewarded_at) < ?
+        GROUP BY day, stock_symbol
+        ORDER BY day
     """, (user_id, today))
 
     rows = cur.fetchall()
@@ -229,14 +231,7 @@ def historical_inr(user_id: str):
         price = get_price(row["stock_symbol"])
         value = (Decimal(row["qty"]) * price).quantize(Decimal("0.01"))
 
-        if day not in daily_values:
-            daily_values[day] = Decimal("0.00")
-
+        daily_values.setdefault(day, Decimal("0.00"))
         daily_values[day] += value
 
-    # Convert Decimal → float for API response
-    return {
-        day: float(amount)
-        for day, amount in daily_values.items()
-    }
-
+    return {day: float(amount) for day, amount in daily_values.items()}
