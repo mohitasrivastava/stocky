@@ -5,14 +5,18 @@ from datetime import datetime, date
 from decimal import Decimal, ROUND_HALF_UP
 import random
 import sqlite3
-
 from db import get_conn, init_db
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
+
+
 
 # --------------------
 # App Init
 # --------------------
 app = FastAPI()
 init_db()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # --------------------
 # Models
@@ -31,6 +35,9 @@ def get_price(symbol: str) -> Decimal:
     return Decimal(random.uniform(500, 3500)).quantize(
         Decimal("0.0001"), ROUND_HALF_UP
     )
+@app.get("/")
+def root():
+    return RedirectResponse("/static/index.html")
 
 # --------------------
 # Serve Frontend
